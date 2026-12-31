@@ -1,3 +1,4 @@
+import {isDemoJob} from "@/lib/job-visibility";
 import type {Metadata} from "next";import Link from "next/link";import {notFound} from "next/navigation";import {job,content} from "@/lib/api/server";import {IntakeForm} from "@/components/intake-form";import {Heading,Empty} from "@/components/sections";import {Icon} from "@/components/icon";import {salary} from "@/components/jobs";import {whatsapp} from "@/lib/content";
 export async function generateMetadata({params}:{params:Promise<{slug:string}>}):Promise<Metadata>{const {data:j}=await job((await params).slug);return {title:j?.title??"Job details",description:j?.description.slice(0,150),...(!j||j.companyName==="Demo opening"?{robots:{index:false,follow:false}}:{})}}
 export default async function Page({params}:{params:Promise<{slug:string}>}){

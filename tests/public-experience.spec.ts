@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 for (const width of [320, 390, 768, 1440]) {
-  test(`homepage fits ${width}px and has both entry points`, async ({ page }) => {
+  test(`homepage fits ${width}px and has both entry points`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 840 });
     const response = await page.goto("/");
     expect(response?.ok()).toBeTruthy();
@@ -11,6 +11,7 @@ for (const width of [320, 390, 768, 1440]) {
     await expect(page.getByRole("main").getByRole("link", { name: /find jobs|explore jobs|browse jobs/i }).first()).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
     expect(overflow).toBe(false);
+    if (width === 390 || width === 1440) await page.screenshot({path:info.outputPath(`home-${width}.png`),animations:"disabled"});
   });
 }
 

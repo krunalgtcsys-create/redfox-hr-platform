@@ -33,7 +33,13 @@ class StaffController{
    if(x.status==='queued'||x.status==='prepared')outbox.queued+=Number(x.n);
    if(x.status==='accepted'||x.status==='attention')outbox[x.status]=Number(x.n);
   }
-  return {jobs,publishedJobs,records,counts,statuses:stateCounts,outbox};
+  const now=new Date().toISOString();
+  const followUps={due:0,pending:0};
+  if(req.staff.role!=='publisher'){
+   const counts=this.store.db.prepare("SELECT SUM(CASE WHEN follow_up_at<=? THEN 1 ELSE 0 END) due,SUM(CASE WHEN follow_up_at>? THEN 1 ELSE 0 END) pending FROM records WHERE follow_up_at IS NOT NULL AND status NOT IN('closed','placed')").get(now,now);
+   followUps.due=Number(counts?.due??0);followUps.pending=Number(counts?.pending??0);
+  }
+  return {jobs,publishedJobs,records,counts,statuses:stateCounts,outbox,followUps};
  }
  @Get('content') content(){return this.store.content();}
  @Patch('content') editContent(@Req() req:StaffRequest,@Body() body:unknown){
@@ -51,10 +57,16 @@ class StaffController{
   if(kind){where.push('r.kind=?');args.push(parse(z.enum(kinds),kind));}
   if(status){where.push('r.status=?');args.push(parse(z.enum(statuses),status));}
   if(search){where.push('(instr(lower(r.payload),lower(?)) OR instr(lower(r.reference),lower(?)) OR instr(lower(r.assignee),lower(?)))');args.push(search,search,search);}
+  const followUp=queryString(q.followUp);
+  if(followUp){
+   parse(z.enum(['due','pending']),followUp);
+   where.push("r.follow_up_at IS NOT NULL AND r.status NOT IN('closed','placed') AND r.follow_up_at"+(followUp==='due'?'<=':'>')+'?');
+   args.push(new Date().toISOString());
+  }
   const clause=where.length?' WHERE '+where.join(' AND '):'';
   const total=Number(this.store.db.prepare('SELECT COUNT(*) n FROM records r'+clause).get(...args)?.n??0);
   const pages=Math.max(1,Math.ceil(total/size)),page=Math.min(requested,pages);
-  const items=this.store.db.prepare('SELECT r.*,j.title job_title FROM records r LEFT JOIN jobs j ON j.id=r.job_id'+clause+' ORDER BY r.created_at DESC,r.id DESC LIMIT ? OFFSET ?').all(...args,size,(page-1)*size).map(x=>this.map(x));
+  const items=this.store.db.prepare('SELECT r.*,j.title job_title FROM records r LEFT JOIN jobs j ON j.id=r.job_id'+clause+' ORDER BY '+(followUp?'r.follow_up_at ASC,r.id ASC':'r.created_at DESC,r.id DESC')+' LIMIT ? OFFSET ?').all(...args,size,(page-1)*size).map(x=>this.map(x));
   return {items,total,page,pageSize:size,pages};
  }
  private row(id:string){
@@ -68,7 +80,7 @@ class StaffController{
    .map(r=>({actor:r.actor,event:r.event,...JSON.parse(String(r.data)),createdAt:r.created_at}));
   const hasResume=!!x.resume_path&&(x.resume_state==='clean'||process.env.NODE_ENV!=='production');
   return {id:x.id,reference:x.reference,kind:x.kind,jobId:x.job_id,jobTitle:x.job_title,name:data.name??data.companyName??data.phone,
-   phone:x.phone,email:x.email,status:x.status,assignee:x.assignee,note:history.find(h=>h.note)?.note??'',hasResume,createdAt:x.created_at,updatedAt:x.updated_at,data,
+   phone:x.phone,email:x.email,status:x.status,assignee:x.assignee,note:history.find(h=>h.note)?.note??'',hasResume,createdAt:x.created_at,updatedAt:x.updated_at,followUpAt:x.follow_up_at??null,data,
    ...(withHistory?{history}:{})};
  }
  @Get('records/:id') getRecord(@Req() req:StaffRequest,@Param('id') id:string){permit(req,'admin','recruiter');return this.map(this.row(id),true);}
@@ -76,7 +88,7 @@ class StaffController{
   permit(req,'admin','recruiter');const update=parse(recordUpdate,body);
   return this.store.atomic(()=>{
    const x=this.row(id);
-   this.store.db.prepare('UPDATE records SET status=?,assignee=?,updated_at=? WHERE id=?').run(update.status??String(x.status),update.assignee??String(x.assignee),new Date().toISOString(),id);
+   this.store.db.prepare('UPDATE records SET status=?,assignee=?,follow_up_at=?,updated_at=? WHERE id=?').run(update.status??String(x.status),update.assignee??String(x.assignee),update.followUpAt===undefined?(x.follow_up_at??null):update.followUpAt,new Date().toISOString(),id);
    this.store.audit(req.staff.email,'record.updated',id,update);
    return this.map(this.row(id),true);
   });
@@ -97,5 +109,5 @@ class StaffController{
   return {items,total,page,pageSize:size,pages};
  }
 }
-@Module({imports:[JobsModule],controllers:[StaffAuthController,StaffController],providers:[AuthService,StaffGuard]})
+@Module({imports:[JobsModule],controllers:[StaffAuthController,StaffController],providers:[AuthService,StaffGuard],exports:[AuthService,StaffGuard]})
 export class StaffModule{}

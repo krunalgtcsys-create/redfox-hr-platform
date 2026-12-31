@@ -23,3 +23,11 @@ RedFox differentiates by letting candidates submit without creating an account a
 ## Operational boundaries
 
 No production deploy, paid service, account purchase, or outbound campaign is part of a GitHub push. Do not claim service is live, a provider is verified, an alert was sent, or a compliance standard was certified solely because local tests passed. Production requires approved branding, live vacancies, privacy policy and retention decisions, HTTPS, credentials, verified channels, and backup/restore review.
+
+## Recruitment operations enhancements
+
+- Interview register: recruiter-owned scheduling for candidate applications, modality and location/link, completion or cancellation, and history independently of the application stage. Saving a schedule does not send an invitation or reserve a calendar.
+- Follow-up queue: set a reminder time on an enquiry or active candidate and review due versus upcoming work. Closing or placing a record removes it from the active queue.
+- Pipeline report: bounded 7-, 30- and 90-day intake cohorts, stage counts and weekly volumes. CSV exposes date and aggregate counts only. Stage/placement numbers describe the current outcomes of records received in the selected window, not placement events by close date.
+
+Interview invites, shared calendars, live ATS imports and client-talent self-service have separate account, consent and privacy requirements. A job-alert opt-in does not send a campaign by itself.

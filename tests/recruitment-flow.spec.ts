@@ -25,7 +25,7 @@ test("employer vacancy persists and appears only in the staff queue", async ({ p
   expect((await publicJobs.json()).items).toEqual([]);
 });
 
-test("a candidate applies without login, and a recruiter can review the application", async ({ page }) => {
+test("recruiter schedules an interview and reviews follow-ups after a no-login application", async ({ page }) => {
   await page.goto("/jobs/sales-executive");
   const apply = page.getByRole("form", { name: "Apply for this role" });
   await apply.getByLabel("Full name").fill("Synthetic QA Candidate");
@@ -46,7 +46,30 @@ test("a candidate applies without login, and a recruiter can review the applicat
   await expect(page.getByText("Signed in as")).toBeVisible();
   const after = await page.request.get("/api/admin/records?kind=application");
   expect(after.ok()).toBeTruthy();
-  expect(JSON.stringify(await after.json())).toContain("Synthetic QA Candidate");
+  const queue = await after.json();
+  const candidate = queue.items.find((row: {name:string}) => row.name === "Synthetic QA Candidate");
+  expect(candidate).toBeTruthy();
+  await page.getByRole("button", { name: "Recruitment queue", exact: true }).click();
+  const card = page.locator(".staff-card").filter({ has: page.getByRole("heading", { name: "Synthetic QA Candidate" }) }).first();
+  await card.getByText("Review record", { exact: true }).click();
+  await card.locator("summary").filter({ hasText: /^Schedule an interview$/ }).click();
+  const interview = card.getByRole("form", { name: "Schedule an interview" });
+  const future = new Date(Date.now() + 86_400_000);
+  const localTime = new Date(future.getTime() - future.getTimezoneOffset()*60_000).toISOString().slice(0,16);
+  await interview.locator('input[name="scheduledAt"]').fill(localTime);
+  await interview.getByLabel("Interview mode").selectOption("onsite");
+  await interview.getByLabel("Location or meeting details").fill("Synthetic interview room");
+  await interview.getByRole("button", { name: "Schedule interview" }).click();
+  await expect(interview.getByRole("status")).toHaveText("Interview scheduled.");
+  await page.getByRole("button", { name: "Interviews", exact: true }).click();
+  await expect(page.getByText("Synthetic interview room")).toBeVisible();
+  const followUp = await page.request.patch("/api/admin/records/"+candidate.id, {data:{followUpAt:future.toISOString()}});
+  expect(followUp.ok()).toBeTruthy();
+  await page.getByRole("button", { name: "Follow-up queue", exact: true }).click();
+  await page.getByRole("button", { name: "Scheduled", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Synthetic QA Candidate" })).toBeVisible();
+  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await expect(page.getByRole("link", { name: /CSV/i })).toBeVisible();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Staff sign in" })).toBeVisible();
 });

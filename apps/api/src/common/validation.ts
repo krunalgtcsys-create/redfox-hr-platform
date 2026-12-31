@@ -21,7 +21,8 @@ export const vacancy=z.strictObject({companyName:str(2,120),role:str(2,140),open
 export const callback=z.strictObject({name:str(2,100),phone,reason:str(2,320),preferredTime:str(0,80).optional(),email});
 export const application=z.strictObject({name:str(2,100),phone,city:str(2,80),experience:str(1,100),consent,email});
 export const alerts=z.strictObject({phone,consent});
-export const recordUpdate=z.strictObject({status:z.enum(statuses).optional(),assignee:str(0,120).optional(),note:str(1,1000).optional()}).refine(d=>Object.keys(d).length>0,'No change submitted.');
+export const isoDateTime=z.iso.datetime({offset:true}).transform(v=>new Date(v).toISOString());
+export const recordUpdate=z.strictObject({status:z.enum(statuses).optional(),assignee:str(0,120).optional(),note:str(1,1000).optional(),followUpAt:isoDateTime.nullable().optional()}).refine(d=>Object.keys(d).length>0,'No change submitted.');
 export const staffLogin=z.strictObject({email:z.email().max(254).transform(s=>s.toLowerCase()),password:str(1,256)});
 const secureUrl=z.url().refine(s=>s.startsWith('https://'),'Use an HTTPS URL.').or(z.literal(''));
 export const contentForm=z.strictObject({companyName:str(2,120),email:z.email().or(z.literal('')),phone:z.string().max(24),address:str(0,250),

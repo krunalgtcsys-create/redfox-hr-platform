@@ -101,3 +101,39 @@ test('restarting Nest keeps jobs and intake records in SQLite',async()=>{
  assert.equal((await req('/admin/overview',{cookie:admin})).data.records,before);
  assert.match((await req('/content')).data.hours,/Mon to Fri/);
 });
+
+test('recruiters schedule, filter and cancel interviews without changing application stage',async()=>{
+ const records=(await req('/admin/records?kind=application',{cookie:recruiter})).data;
+ const record=records.items[0],scheduledAt=new Date(Date.now()+3600000).toISOString();
+ const data={applicationId:record.id,scheduledAt,mode:'video',location:'https://example.test/meeting',notes:'Discuss experience'};
+ const api='/admin/interviews';
+ assert.equal((await req(api,{method:'POST',payload:data})).status,401);
+ const limited=await login('publisher');
+ assert.equal((await req(api,{method:'POST',cookie:limited,payload:data})).status,403);
+ assert.equal((await req(api,{method:'POST',cookie:recruiter,payload:{...data,scheduledAt:'2000-01-01T00:00:00Z'}})).status,422);
+ assert.equal((await req(api,{method:'POST',cookie:recruiter,payload:{...data,location:'http://example.test/meeting'}})).status,422);
+ const created=await req(api,{method:'POST',cookie:recruiter,payload:data});
+ assert.equal(created.status,201);assert.equal(created.data.candidateName,'Candidate Test');assert.equal(created.data.status,'scheduled');
+ assert.equal((await req(api,{method:'POST',cookie:recruiter,payload:data})).status,409);
+ const items=(await req(api+'?upcoming=1&applicationId='+record.id,{cookie:recruiter})).data.items;
+ assert.deepEqual(items.map(i=>i.id),[created.data.id]);
+ const cancelled=await req(api+'/'+created.data.id,{method:'PATCH',cookie:recruiter,payload:{status:'cancelled'}});
+ assert.equal(cancelled.data.status,'cancelled');
+ assert.equal((await req(api+'?upcoming=1',{cookie:admin})).data.total,0);
+ assert.equal((await req(api+'?status=cancelled',{cookie:admin})).data.total,1);
+ assert.equal((await req(api+'/'+created.data.id,{method:'PATCH',cookie:recruiter,payload:{status:'scheduled'}})).status,409);
+ assert.equal((await req('/admin/records/'+record.id,{cookie:admin})).data.status,record.status);
+});
+test('follow-up queue separates due and future records and permits clearing a date',async()=>{
+ const record=(await req('/admin/records?kind=callback',{cookie:admin})).data.items[0];
+ const api='/admin/records/'+record.id,future=new Date(Date.now()+3600000).toISOString(),past=new Date(Date.now()-3600000).toISOString();
+ const edit=followUpAt=>req(api,{method:'PATCH',cookie:recruiter,payload:{followUpAt}});
+ assert.equal((await edit('invalid')).status,422);
+ assert.equal((await edit(future)).data.followUpAt,future);
+ assert.equal((await req('/admin/records?followUp=pending',{cookie:admin})).data.items[0].id,record.id);
+ assert.equal((await edit(past)).data.followUpAt,past);
+ assert.equal((await req('/admin/records?followUp=due',{cookie:admin})).data.items[0].id,record.id);
+ assert.equal((await req('/admin/overview',{cookie:admin})).data.followUps.due,1);
+ assert.equal((await edit(null)).data.followUpAt,null);
+ assert.equal((await req('/admin/records?followUp=due',{cookie:admin})).data.total,0);
+});

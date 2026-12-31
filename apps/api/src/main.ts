@@ -5,15 +5,17 @@ import type {NextFunction,Request,Response} from 'express';
 import {StorageModule,Store} from './storage/database';
 import {JobsModule} from './jobs/jobs';
 import {IntakeModule} from './intake/intake';
+import {InterviewModule} from './interviews/interviews';
 import {StaffModule} from './staff/staff';
 import {NotificationsModule} from './notifications/notifications.module';
+import {ReportsModule} from './reports/reports';
 @Controller()
 class PublicController{
  constructor(private readonly store:Store){}
  @Get('health') health(){this.store.db.prepare('SELECT 1').get();return {ok:true};}
  @Get('content') content(){return this.store.content();}
 }
-@Module({imports:[StorageModule,JobsModule,IntakeModule,StaffModule,NotificationsModule],controllers:[PublicController]})
+@Module({imports:[StorageModule,JobsModule,IntakeModule,StaffModule,InterviewModule,NotificationsModule,ReportsModule],controllers:[PublicController]})
 export class AppModule{}
 export async function bootstrap(){
  const app=await NestFactory.create(AppModule,{logger:['error','warn']});

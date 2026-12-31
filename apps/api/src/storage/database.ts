@@ -34,11 +34,21 @@ export class Store implements OnModuleDestroy{
     CREATE UNIQUE INDEX IF NOT EXISTS unique_application ON records(job_id,phone) WHERE kind='application';
     CREATE UNIQUE INDEX IF NOT EXISTS unique_alert ON records(phone) WHERE kind='alert';
     CREATE INDEX IF NOT EXISTS records_queue ON records(kind,status,created_at);
+    CREATE TABLE IF NOT EXISTS interviews(
+      id TEXT PRIMARY KEY, application_id TEXT NOT NULL REFERENCES records(id), scheduled_at TEXT NOT NULL,
+      mode TEXT NOT NULL CHECK(mode IN('video','phone','onsite')), location TEXT NOT NULL, notes TEXT NOT NULL,
+      status TEXT NOT NULL CHECK(status IN('scheduled','completed','cancelled')), created_at TEXT NOT NULL,updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS interview_application ON interviews(application_id,scheduled_at);
+    CREATE INDEX IF NOT EXISTS interview_upcoming ON interviews(status,scheduled_at);
+    CREATE UNIQUE INDEX IF NOT EXISTS unique_active_interview ON interviews(application_id,scheduled_at) WHERE status='scheduled';
     CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,actor TEXT NOT NULL,event TEXT NOT NULL,target TEXT NOT NULL,data TEXT NOT NULL,created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY,record_id TEXT NOT NULL REFERENCES records(id),event TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'queued',created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS content(id INTEGER PRIMARY KEY CHECK(id=1),doc TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,email TEXT NOT NULL,role TEXT NOT NULL,expires INTEGER NOT NULL);
   `);
+  if(!this.db.prepare('PRAGMA table_info(records)').all().some(x=>x.name==='follow_up_at'))this.db.exec('ALTER TABLE records ADD COLUMN follow_up_at TEXT');
+  this.db.exec('CREATE INDEX IF NOT EXISTS follow_up_queue ON records(status,follow_up_at)');
   this.db.prepare('INSERT OR IGNORE INTO content VALUES(1,?)').run(JSON.stringify(defaultContent));
   if(process.env.REDFOX_DEMO_SEED==='1'&&process.env.NODE_ENV!=='production')this.seed();
  }
