@@ -1,0 +1,5 @@
+export function Icon({name,size=20}:{name:string;size?:number}){
+ const shapes:Record<string,string>={arrow:"M4 12h15m-6-6 6 6-6 6",diagonal:"M6 18 18 6M8 6h10v10",case:"M8 7V4h8v3m-13 1h18v12H3zm0 5 9 2 9-2",pin:"M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 0 1 16 0zM12 10h.01",search:"M15.8 15.8 21 21M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0z",people:"M4 21v-3c0-4 16-4 16 0v3M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0",check:"m5 12 5 5L20 6",menu:"M4 6h16M4 12h16M4 18h16",time:"M12 7v5l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0",grid:"M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z",file:"M6 3h8l4 4v14H6zm8 0v5h4M9 12h6M9 16h6"};
+ return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={shapes[name]??shapes.arrow}/></svg>;
+}
+export function Fox(){return <svg width="37" height="37" viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" d="M4 7 20 15l4 6 4-6L44 7l-3 23-17 13L7 30Z"/><path fill="#fff9ef" d="m9 24 15 7 15-7-4 9-11 8-11-8Z"/><path fill="#211b19" d="m20 34 4-2 4 2-4 4Z"/></svg>}
