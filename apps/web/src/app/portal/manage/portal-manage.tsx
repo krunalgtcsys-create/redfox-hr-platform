@@ -1,0 +1,47 @@
+'use client';
+import Link from 'next/link';
+import {useEffect,useState,type FormEvent,type ReactNode} from 'react';
+import {request} from '@/lib/api/client';
+type FindCase={id:string;kind:string;reference:string;status:string};
+type CalendarTeam={enabled:boolean;rows:{id:string;scheduledAt:string;status:string;jobTitle?:string;response?:string}[]};
+type StaffJob={id:string;title:string;city:string};
+type Slot={id:string;startsAt:string;minutes:number;capacity:number;booked:number;mode:string;active:number;};
+type Shortlist={id:string;label:string;summary:string;decision?:string;note?:string};
+const shortDate=(s:string)=>new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'}).format(new Date(s));
+const formObject=(d:FormData)=>Object.fromEntries([...d].map(([key,value])=>[key,String(value).trim()]));
+function AdminForm({name,button,submit,children}:{name:string;button:string;submit:(d:FormData)=>Promise<unknown>;children:ReactNode}){
+ const [busy,Busy]=useState(false),[error,SetError]=useState(''),[saved,Saved]=useState(false);
+ async function run(e:FormEvent<HTMLFormElement>){e.preventDefault();if(busy)return;Busy(true);SetError('');Saved(false);try{await submit(new FormData(e.currentTarget));Saved(true);}catch(e){SetError(e instanceof Error?e.message:'Could not save.');}finally{Busy(false);}}
+ return <form className="staff-forms" aria-label={name} onSubmit={run}><fieldset disabled={busy} className="fields"><legend className="sr-only">{name}</legend>{children}</fieldset>{error&&<p role="alert" className="error">{error}</p>}{saved&&<p role="status" className="success">Done.</p>}<button className="btn btn-red" type="submit" disabled={busy}>{busy?'Working…':button}</button></form>;
+}
+export function PortalManage(){
+ const [allowed,Allowed]=useState<boolean|null>(null),[caseRow,CaseRow]=useState<FindCase|null>(null),[access,Access]=useState<{key:string;expiresAt:string}|null>(null),[shortlist,Shortlist]=useState<Shortlist[]>([]),[jobs,Jobs]=useState<StaffJob[]>([]),[job,Job]=useState(''),[slots,Slots]=useState<Slot[]>([]),[slotError,SlotError]=useState(''),[calendar,Calendar]=useState<CalendarTeam|null>(null),[calendarMessage,CalendarMessage]=useState('');
+ useEffect(()=>{void request<{role:string}>('/admin/session').then(r=>Allowed(r.role==='admin'||r.role==='recruiter')).catch(()=>Allowed(false));},[]);
+ useEffect(()=>{if(allowed){void request<StaffJob[]>('/admin/portals/slot-jobs').then(Jobs).catch(e=>SlotError(e instanceof Error?e.message:"Unable to load slots."));void request<CalendarTeam>('/admin/portals/calendar').then(Calendar).catch(e=>CalendarMessage(e instanceof Error?e.message:"Calendar unavailable."));}},[allowed]);
+ async function loadSlots(id:string){Slots(await request<Slot[]>('/admin/portals/slots/'+encodeURIComponent(id)));}
+ async function loadShortlist(id:string){Shortlist(await request<Shortlist[]>('/admin/portals/shortlist/'+encodeURIComponent(id)));}
+ useEffect(()=>{let active=true;Slots([]);if(job)void request<Slot[]>('/admin/portals/slots/'+encodeURIComponent(job)).then(v=>{if(active)Slots(v);}).catch(e=>{if(active)SlotError(e instanceof Error?e.message:"Unable to load slots.");});return()=>{active=false;};},[job]);
+ if(allowed===null)return <p role="status">Checking staff access…</p>;
+ if(!allowed)return <section className="panel"><h2>Recruiter sign-in required</h2><p>Only recruiter and administrator accounts can manage this workspace.</p><Link href="/staff" className="btn btn-red">Open staff workspace</Link></section>;
+ return <div className="content-stack"><Link className="text-link" href="/staff">Back to staff workspace</Link>
+ <section className="panel"><h2>Find a case</h2><p>Use a vacancy, general CV or application reference from the recruitment queue.</p>
+ <AdminForm name="Find portal case" button="Find case" submit={async d=>{CaseRow(null);Access(null);Shortlist([]);const r=await request<FindCase>('/admin/portals/cases/'+encodeURIComponent(String(d.get('reference')).trim()));CaseRow(r);if(r.kind==='vacancy')await loadShortlist(r.id);}}><label className="field">Case reference<input name="reference" placeholder="RF-…" required maxLength={48}/></label></AdminForm>
+ {caseRow&&<div className="staff-card" key={caseRow.id}><h3>{caseRow.reference}</h3><p>{caseRow.kind} · {caseRow.status}</p>
+ <AdminForm name="Issue case access" button="Create one-time access key" submit={async d=>{Access(await request('/admin/portals/issue',{reference:caseRow.reference,days:Number(d.get('days'))}));}}><label className="field">Expires after (days)<input type="number" name="days" min={1} max={14} defaultValue={7} required/></label></AdminForm>
+ <p>Only share through your approved channel after verifying the recipient. This action does not send a message. Creating another key signs out the prior case session.</p>
+ {access&&<div className="success"><label className="field">One-time access key<input readOnly value={access.key} onFocus={e=>e.currentTarget.select()}/></label><p>Valid until {shortDate(access.expiresAt)}. Ask the recipient to open <Link href="/portal">the private portal</Link>.</p></div>}
+ <AdminForm name="Revoke case access" button="Revoke case access" submit={async()=>{await request('/admin/portals/revoke/'+encodeURIComponent(caseRow.id),{});Access(null);}}>{null}</AdminForm></div>}</section>
+ {caseRow?.kind==='vacancy'&&<section className="panel"><h2>Share shortlist</h2><p>Use an authorized candidate alias and job-relevant summary. Avoid contact details or private recruiter notes.</p><AdminForm name="Share shortlist summary" button="Share with employer" submit={async d=>{await request('/admin/portals/shortlist/'+encodeURIComponent(caseRow.id),formObject(d));await loadShortlist(caseRow.id);}}><label className="field">Candidate label<input name="label" required maxLength={100}/></label><label className="field span-full">Employer-facing summary<textarea name="summary" required maxLength={1200} rows={3}/></label></AdminForm>
+ {shortlist.map(s=><article key={s.id} className="staff-card"><h3>{s.label}</h3><p className="pre-line">{s.summary}</p><p><strong>Employer decision:</strong> {s.decision??'Awaiting feedback'}</p>{s.note&&<p className="pre-line">{s.note}</p>}</article>)}</section>}
+ <section className="panel"><h2>Interview slots</h2><p>Available only to candidates with access to an application for the selected job. Archiving a slot does not cancel existing bookings.</p>
+ {slotError&&<p role="alert" className="error">{slotError}</p>}
+ <label className="field">Job<select value={job} onChange={e=>{SlotError('');Job(e.target.value);}}><option value="">Select a job</option>{jobs.map(j=><option value={j.id} key={j.id}>{j.title} · {j.city}</option>)}</select></label>
+ {job&&<AdminForm key={job} name="Add interview slot" button="Publish interview slot" submit={async d=>{const data=formObject(d),starts=new Date(data.startsAt);if(!Number.isFinite(+starts))throw new Error('Choose a valid future time.');await request('/admin/portals/slots',{jobId:job,startsAt:starts.toISOString(),minutes:Number(data.minutes),capacity:Number(data.capacity),mode:data.mode,location:data.location});await loadSlots(job);}}><label className="field">Start time<input type="datetime-local" name="startsAt" required/><small>Interpreted in this device’s time zone.</small></label><label className="field">Duration (minutes)<input name="minutes" type="number" min={15} max={180} defaultValue={30} required/></label><label className="field">Capacity<input name="capacity" type="number" min={1} max={20} defaultValue={1} required/></label><label className="field">Mode<select name="mode" defaultValue="onsite"><option value="onsite">On-site</option><option value="phone">Phone</option><option value="video">Video</option></select></label><label className="field span-full">Location or meeting link<input name="location" required maxLength={500}/></label></AdminForm>}
+ {slots.map(s=><article className="staff-card" key={s.id}><h3>{shortDate(s.startsAt)}</h3><p>{s.minutes} minutes · {s.booked}/{s.capacity} booked · {s.active?'Available':'Archived'}</p>{!!s.active&&<AdminForm name={'Archive slot '+shortDate(s.startsAt)} button="Archive slot" submit={async()=>{await request('/admin/portals/slots/'+encodeURIComponent(s.id)+'/archive',{},'PATCH');await loadSlots(job);}}>{null}</AdminForm>}</article>)}</section>
+ <section className="panel"><h2>Interview responses and Google Calendar</h2><p>Candidate responses are recorded here. Google sync is triggered by staff and sends no invitations or private candidate data.</p>
+ {calendarMessage&&<p role="status">{calendarMessage}</p>}
+ {calendar&&!calendar.enabled&&<p>Google Calendar is not configured. Candidates can download an .ics event with a local reminder.</p>}
+ {calendar?.rows.map(r=><article key={r.id} className="staff-card"><h3>{r.jobTitle??'Interview'} · {shortDate(r.scheduledAt)}</h3><p>{r.status} · Candidate response: {r.response??'Awaiting response'}</p>
+ {calendar.enabled&&<AdminForm name={'Sync interview '+shortDate(r.scheduledAt)} button={r.status==='cancelled'?'Remove from Google Calendar':'Sync to Google Calendar'} submit={async()=>{const v=await request<{status:string}>('/admin/portals/calendar/'+encodeURIComponent(r.id)+'/sync',{});CalendarMessage(v.status==='removed'?'Google Calendar event removed.':'Google Calendar event synchronized.');}}>{null}</AdminForm>}</article>)}</section>
+ </div>;
+}

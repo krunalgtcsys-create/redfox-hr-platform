@@ -49,3 +49,4 @@ The browser runner launches both built apps on localhost with a disposable datab
 The API uses durable SQLite with WAL and private local file storage. Deploy one API instance attached to durable storage; ephemeral/serverless storage and horizontal scaling are not supported by this storage layer. For larger or multi-instance production use, migrate to PostgreSQL plus private object storage. Keep API and front end behind one HTTPS origin externally, and keep secrets and data out of Git.
 
 Read [runtime setup](docs/runtime.md), [scope](docs/scope.md) and [notification options](docs/notifications.md) before production. A GitHub push does not deploy this application.
+Read [expanded modules and activation boundaries](docs/expanded-release.md) for portals, integrations, offers and other day-to-day staff tools.

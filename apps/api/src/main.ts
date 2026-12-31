@@ -9,13 +9,19 @@ import {InterviewModule} from './interviews/interviews';
 import {StaffModule} from './staff/staff';
 import {NotificationsModule} from './notifications/notifications.module';
 import {ReportsModule} from './reports/reports';
+import {IntegrationsModule} from './integrations/integrations';
+import {InsightsModule} from './insights/insights';
+import {PortalsModule} from './portals/portals';
+import {TalentModule} from './talent/talent.module';
+import {CommercialModule} from './commercial/commercial';
+import {VerificationModule} from './verification/verification';
 @Controller()
 class PublicController{
  constructor(private readonly store:Store){}
  @Get('health') health(){this.store.db.prepare('SELECT 1').get();return {ok:true};}
  @Get('content') content(){return this.store.content();}
 }
-@Module({imports:[StorageModule,JobsModule,IntakeModule,StaffModule,InterviewModule,NotificationsModule,ReportsModule],controllers:[PublicController]})
+@Module({imports:[StorageModule,JobsModule,IntakeModule,StaffModule,InterviewModule,NotificationsModule,ReportsModule,InsightsModule,PortalsModule,TalentModule,CommercialModule,VerificationModule,IntegrationsModule],controllers:[PublicController]})
 export class AppModule{}
 export async function bootstrap(){
  const app=await NestFactory.create(AppModule,{logger:['error','warn']});
